@@ -1,0 +1,26 @@
+databases:
+  - name: anfac-postgres
+    databaseName: anfac
+    user: anfac_user
+    plan: basic
+
+services:
+  - type: web
+    name: anfac-web
+    runtime: node
+    plan: starter
+    buildCommand: npm install && npx prisma generate --schema server/prisma/schema.prisma && npm run build
+    startCommand: npx prisma migrate deploy --schema server/prisma/schema.prisma && npm start -w server
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: anfac-postgres
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: NATIONAL_ID_ENCRYPTION_KEY
+        generateValue: true
+      - key: CLIENT_ORIGIN
+        value: https://anfac-web.onrender.com

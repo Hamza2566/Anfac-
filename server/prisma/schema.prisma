@@ -1,0 +1,65 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  STAFF
+}
+enum VehicleType {
+  BAJAJ
+  MOTORCYCLE
+  TAXI
+  MINIBUS
+  BUS
+  TRUCK
+  OTHER
+}
+enum VehicleStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         Role     @default(STAFF)
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Vehicle {
+  id                 String        @id @default(cuid())
+  trackingCode       String        @unique
+  sequenceNumber     Int           @unique @default(autoincrement())
+  driverFullName     String
+  nationalIdNumber   String
+  plateNumber        String        @unique
+  phoneNumber        String
+  ownerName          String
+  type               VehicleType
+  vehiclePhotoUrl    String?
+  driverPhotoUrl     String?
+  gpsLatitude        Float?
+  gpsLongitude       Float?
+  gpsLabel           String?
+  registeredAt       DateTime      @default(now())
+  status             VehicleStatus @default(ACTIVE)
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+  createdById        String?
+
+  @@index([driverFullName])
+  @@index([phoneNumber])
+  @@index([type, status])
+  @@index([registeredAt])
+}
