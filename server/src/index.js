@@ -8,14 +8,14 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { PrismaClient } from '@prisma/client';
 import { v2 as cloudinary } from 'cloudinary';
-import path from 'node:path';
+
 import { createCipheriv, createDecipheriv, randomBytes, createHash } from 'node:crypto';
-import { fileURLToPath } from 'node:url';
+
 
 const prisma = new PrismaClient();
 const app = express();
 const PORT = process.env.PORT || 4000;
-const isProd = process.env.NODE_ENV === 'production';
+
 if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) console.warn('WARNING: Set a JWT_SECRET of at least 32 characters.');
 app.set('trust proxy', 1);
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' }, contentSecurityPolicy: false }));
@@ -183,10 +183,14 @@ app.get('/api/export/csv', auth, async (_req,res) => {
   res.setHeader('Content-Type','text/csv; charset=utf-8'); res.setHeader('Content-Disposition','attachment; filename="anfac-vehicles.csv"'); res.send(csv);
 });
 
-if (isProd) {
-  const __dirname = path.dirname(fileURLToPath(import.meta.url));
-  const dist = path.resolve(__dirname,'../../client/dist');
-  app.use(express.static(dist)); app.get('*',(req,res)=>{ if(req.path.startsWith('/api/')) return res.status(404).json({error:'API route not found.'}); res.sendFile(path.join(dist,'index.html')); });
-}
+
 app.use((err,_req,res,_next)=>{ console.error(err); res.status(500).json({error:'Unexpected server error.'}); });
-app.listen(PORT,()=>console.log(`ANFAC API listening on ${PORT}`));
+// Run a traditional server locally.
+// Vercel imports the Express app as a serverless function.
+if (process.env.VERCEL !== '1') {
+  app.listen(PORT, () => {
+    console.log(`ANFAC API listening on ${PORT}`);
+  });
+}
+
+export default app;
