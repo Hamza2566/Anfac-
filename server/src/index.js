@@ -47,15 +47,59 @@ const typeCodes = { BAJAJ: 'BAJ', MOTORCYCLE: 'MOT', TAXI: 'TAX', MINIBUS: 'MBU'
 const publicVehicleSelect = { id: true, trackingCode: true, plateNumber: true, driverFullName: true, phoneNumber: true, ownerName: true, type: true, vehiclePhotoUrl: true, driverPhotoUrl: true, gpsLatitude: true, gpsLongitude: true, gpsLabel: true, registeredAt: true, status: true };
 function tokenFor(user) { return jwt.sign({ sub: user.id, role: user.role }, process.env.JWT_SECRET, { expiresIn: '12h' }); }
 function auth(req, res, next) {
-  const token = req.cookies?.anfac; // cookie parser is not used; bearer fallback is supported
-  const bearer = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : null;
+  const token = req.cookies?.anfac;
+  const bearer = req.headers.authorization?.startsWith('Bearer ')
+    ? req.headers.authorization.slice(7)
+    : null;
+
+  let decoded;
+
   try {
-    const decoded = jwt.verify(bearer || token || '', process.env.JWT_SECRET);
-    req.user = decoded;
-    next();
-  } catch { res.status(401).json({ error: 'Authentication required.' }); }
+    decoded = jwt.verify(bearer || token || '', process.env.JWT_SECRET);
+  } catch {
+    return res.status(401).json({
+      error: 'Authentication required.'
+    });
+  }
+
+  prisma.user.findUnique({
+    where: { id: decoded.sub },
+    select: { id: true, role: true, active: true }
+  })
+    .then(user => {
+      if (!user || !user.active) {
+        return res.status(401).json({
+          error: 'Account is disabled or no longer exists.'
+        });
+      }
+
+      req.user = {
+        sub: user.id,
+        role: user.role
+      };
+
+      next();
+    })
+    .catch(error => {
+      console.error('Authentication error:', error);
+      res.status(500).json({
+        error: 'Authentication service unavailable.'
+      });
+    });
 }
-function admin(req, res, next) { if (req.user?.role !== 'ADMIN') return res.status(403).json({ error: 'Administrator access required.' }); next(); }
+function admin(req, res, next) {
+  if (req.user?.role !== 'ADMIN') {
+    return res.status(403).json({ error: 'Administrator access required.' });
+  }
+  next();
+}
+
+function adminOrStaff(req, res, next) {
+  if (!['ADMIN', 'STAFF'].includes(req.user?.role)) {
+    return res.status(403).json({ error: 'Access denied.' });
+  }
+  next();
+}
 function cleanVehicle(body) {
   const required = ['driverFullName','nationalIdNumber','plateNumber','phoneNumber','ownerName','type'];
   for (const field of required) if (!String(body[field] ?? '').trim()) throw new Error(`${field} is required.`);
@@ -96,8 +140,127 @@ app.post('/api/auth/change-password', auth, async (req,res) => {
   await prisma.user.update({ where: { id: user.id }, data: { passwordHash: await bcrypt.hash(newPassword, 12) } });
   res.json({ message: 'Password updated.' });
 });
+// Admin creates a new worker account
+app.post('/api/users/workers', auth, admin, async (req, res) => {
+  try {
+    const name = String(req.body.name || '').trim();
+    const email = String(req.body.email || '').trim().toLowerCase();
+    const password = String(req.body.password || '');
 
-app.get('/api/dashboard', auth, async (_req,res) => {
+    if (!name || !email || !password) {
+      return res.status(400).json({
+        error: 'Name, email and password are required.'
+      });
+    }
+
+    if (password.length < 12) {
+      return res.status(400).json({
+        error: 'Password must contain at least 12 characters.'
+      });
+    }
+
+    const passwordHash = await bcrypt.hash(password, 12);
+
+    const worker = await prisma.user.create({
+      data: {
+        name,
+        email,
+        passwordHash,
+        role: 'STAFF'
+      },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        active: true,
+        createdAt: true
+      }
+    });
+
+    res.status(201).json({
+      message: 'Worker account created successfully.',
+      worker
+    });
+
+  } catch (error) {
+    if (error.code === 'P2002') {
+      return res.status(409).json({
+        error: 'This email is already registered.'
+      });
+    }
+
+    console.error(error);
+    res.status(500).json({
+      error: 'Could not create worker account.'
+    });
+  }
+});
+// Admin gets all worker accounts
+app.get('/api/users/workers', auth, admin, async (req, res) => {
+  try {
+    const workers = await prisma.user.findMany({
+      where: { role: 'STAFF' },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        active: true,
+        createdAt: true
+      },
+      orderBy: {
+        createdAt: 'desc'
+      }
+    });
+
+    res.json({ workers });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({
+      error: 'Could not retrieve worker accounts.'
+    });
+  }
+});
+// Admin activates or deactivates a worker
+app.patch('/api/users/workers/:id/status', auth, admin, async (req, res) => {
+  try {
+    const { active } = req.body;
+
+    if (typeof active !== 'boolean') {
+      return res.status(400).json({
+        error: 'Active must be true or false.'
+      });
+    }
+
+    const worker = await prisma.user.update({
+      where: {
+        id: req.params.id,
+        role: 'STAFF'
+      },
+      data: { active },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        active: true
+      }
+    });
+
+    res.json({
+      message: active ? 'Worker activated.' : 'Worker deactivated.',
+      worker
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(404).json({
+      error: 'Worker account not found.'
+    });
+  }
+});
+
+app.get('/api/dashboard', auth,admin, async (_req,res) => {
   const [total, grouped, recent, active, inactive, suspended] = await Promise.all([
     prisma.vehicle.count(), prisma.vehicle.groupBy({ by: ['type'], _count: { _all: true } }),
     prisma.vehicle.findMany({ take: 8, orderBy: { registeredAt: 'desc' }, select: publicVehicleSelect }),
@@ -105,7 +268,7 @@ app.get('/api/dashboard', auth, async (_req,res) => {
   ]);
   res.json({ total, counts: Object.fromEntries(grouped.map(x => [x.type, x._count._all])), statusCounts: { ACTIVE: active, INACTIVE: inactive, SUSPENDED: suspended }, recent });
 });
-app.get('/api/vehicles', auth, async (req,res) => {
+app.get('/api/vehicles', auth, admin, async (req,res) => {
   const page = Math.max(1, Number(req.query.page) || 1), limit = Math.min(100, Math.max(1, Number(req.query.limit) || 10));
   const where = {};
   if (req.query.type && req.query.type !== 'ALL') where.type = req.query.type;
@@ -118,9 +281,13 @@ app.get('/api/vehicles', auth, async (req,res) => {
   const [items,total] = await Promise.all([prisma.vehicle.findMany({ where, skip:(page-1)*limit, take:limit, orderBy:{ [sort]: direction }, select:publicVehicleSelect }),prisma.vehicle.count({where})]);
   res.json({ items, total, page, pages: Math.max(1,Math.ceil(total/limit)) });
 });
-app.post('/api/vehicles', auth, async (req,res) => {
+app.post('/api/vehicles', auth,adminOrStaff, async (req,res) => {
   try {
     const data = cleanVehicle(req.body);
+
+if (req.user.role === 'STAFF') {
+  delete data.status;
+}
     data.vehiclePhotoUrl = await uploadImage(data.vehiclePhotoUrl); data.driverPhotoUrl = await uploadImage(data.driverPhotoUrl);
     const vehicle = await prisma.$transaction(async tx => {
       const rows = await tx.$queryRaw`SELECT nextval('"Vehicle_sequenceNumber_seq"') AS value`;
@@ -131,13 +298,13 @@ app.post('/api/vehicles', auth, async (req,res) => {
     res.status(201).json({ vehicle, message:'Vehicle Registered Successfully!' });
   } catch(e) { res.status(e.code === 'P2002' ? 409 : 400).json({ error: e.code === 'P2002' ? 'Plate number or tracking code already exists.' : e.message }); }
 });
-app.get('/api/vehicles/:id', auth, async (req,res) => {
+app.get('/api/vehicles/:id', auth,admin, async (req,res) => {
   const vehicle = await prisma.vehicle.findUnique({ where:{id:req.params.id}, select: { ...publicVehicleSelect, nationalIdNumber:true, sequenceNumber:true, createdAt:true, updatedAt:true } });
   if (!vehicle) return res.status(404).json({error:'Vehicle not found.'});
   if (vehicle) vehicle.nationalIdNumber = decryptNationalId(vehicle.nationalIdNumber);
   res.json({vehicle});
 });
-app.put('/api/vehicles/:id', auth, async (req,res) => {
+app.put('/api/vehicles/:id', auth, admin ,async (req,res) => {
   try {
     const data = cleanVehicle(req.body); data.vehiclePhotoUrl = await uploadImage(data.vehiclePhotoUrl); data.driverPhotoUrl = await uploadImage(data.driverPhotoUrl);
     const vehicle = await prisma.vehicle.update({ where:{id:req.params.id}, data, select:{...publicVehicleSelect,nationalIdNumber:true} });
@@ -145,7 +312,7 @@ app.put('/api/vehicles/:id', auth, async (req,res) => {
     res.json({vehicle});
   } catch(e) { res.status(e.code === 'P2025' ? 404 : e.code === 'P2002' ? 409 : 400).json({error:e.code === 'P2025' ? 'Vehicle not found.' : e.code === 'P2002' ? 'Plate number is already registered.' : e.message}); }
 });
-app.patch('/api/vehicles/:id/status', auth, async (req,res) => {
+app.patch('/api/vehicles/:id/status', auth,admin, async (req,res) => {
   if (!['ACTIVE','INACTIVE','SUSPENDED'].includes(req.body.status)) return res.status(400).json({error:'Invalid status.'});
   try { const vehicle = await prisma.vehicle.update({where:{id:req.params.id},data:{status:req.body.status},select:publicVehicleSelect}); res.json({vehicle}); } catch { res.status(404).json({error:'Vehicle not found.'}); }
 });
@@ -175,7 +342,7 @@ app.post('/api/export/restore', auth, admin, async (req,res) => {
   await prisma.$executeRaw`SELECT setval(pg_get_serial_sequence('"Vehicle"', 'sequenceNumber'), COALESCE((SELECT MAX("sequenceNumber") FROM "Vehicle"), 1), (SELECT COUNT(*) > 0 FROM "Vehicle"))`;
   res.json({restored,skipped,message:'Restore completed. Existing tracking codes and plate numbers were not overwritten.'});
 });
-app.get('/api/export/csv', auth, async (_req,res) => {
+app.get('/api/export/csv', auth, admin, async (_req,res) => {
   const rows = await prisma.vehicle.findMany({orderBy:{registeredAt:'desc'},select:{trackingCode:true,plateNumber:true,driverFullName:true,phoneNumber:true,ownerName:true,type:true,registeredAt:true,status:true,gpsLatitude:true,gpsLongitude:true}});
   const columns = Object.keys(rows[0] || {trackingCode:'',plateNumber:'',driverFullName:'',phoneNumber:'',ownerName:'',type:'',registeredAt:'',status:'',gpsLatitude:'',gpsLongitude:''});
   const quote = v => `"${String(v ?? '').replaceAll('"','""')}"`;
