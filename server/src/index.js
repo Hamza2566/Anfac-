@@ -101,16 +101,89 @@ function adminOrStaff(req, res, next) {
   next();
 }
 function cleanVehicle(body) {
-  const required = ['driverFullName','nationalIdNumber','plateNumber','phoneNumber','ownerName','type'];
-  for (const field of required) if (!String(body[field] ?? '').trim()) throw new Error(`${field} is required.`);
-  const allowed = ['BAJAJ','MOTORCYCLE','TAXI','MINIBUS','BUS','TRUCK','OTHER'];
-  if (!allowed.includes(body.type)) throw new Error('Invalid vehicle type.');
-  const statuses = ['ACTIVE','INACTIVE','SUSPENDED'];
-  if (body.status && !statuses.includes(body.status)) throw new Error('Invalid vehicle status.');
-  const lat = body.gpsLatitude === '' || body.gpsLatitude == null ? null : Number(body.gpsLatitude);
-  const lng = body.gpsLongitude === '' || body.gpsLongitude == null ? null : Number(body.gpsLongitude);
-  if ((lat !== null && (!Number.isFinite(lat) || lat < -90 || lat > 90)) || (lng !== null && (!Number.isFinite(lng) || lng < -180 || lng > 180))) throw new Error('Invalid GPS coordinates.');
-  return { driverFullName: String(body.driverFullName).trim(), nationalIdNumber: encryptNationalId(String(body.nationalIdNumber).trim()), plateNumber: String(body.plateNumber).trim().toUpperCase(), phoneNumber: String(body.phoneNumber).trim(), ownerName: String(body.ownerName).trim(), type: body.type, vehiclePhotoUrl: body.vehiclePhotoUrl || null, driverPhotoUrl: body.driverPhotoUrl || null, gpsLatitude: lat, gpsLongitude: lng, gpsLabel: body.gpsLabel ? String(body.gpsLabel).trim() : null, ...(body.status ? { status: body.status } : {}), ...(body.registeredAt ? { registeredAt: new Date(body.registeredAt) } : {}) };
+  const required = [
+    'driverFullName',
+    'nationalIdNumber',
+    'plateNumber',
+    'phoneNumber',
+    'ownerName',
+    'type'
+  ];
+
+  for (const field of required) {
+    if (!String(body[field] ?? '').trim()) {
+      throw new Error(`${field} is required.`);
+    }
+  }
+
+  const allowed = [
+    'BAJAJ',
+    'MOTORCYCLE',
+    'TAXI',
+    'MINIBUS',
+    'BUS',
+    'TRUCK',
+    'OTHER'
+  ];
+
+  if (!allowed.includes(body.type)) {
+    throw new Error('Invalid vehicle type.');
+  }
+
+  const ownership = body.houseOwnership || null;
+
+  if (ownership && !['OWNED', 'RENTED'].includes(ownership)) {
+    throw new Error('Invalid house ownership.');
+  }
+
+  const lat = body.gpsLatitude === '' || body.gpsLatitude == null
+    ? null
+    : Number(body.gpsLatitude);
+
+  const lng = body.gpsLongitude === '' || body.gpsLongitude == null
+    ? null
+    : Number(body.gpsLongitude);
+
+  if (
+    (lat !== null && (!Number.isFinite(lat) || lat < -90 || lat > 90)) ||
+    (lng !== null && (!Number.isFinite(lng) || lng < -180 || lng > 180))
+  ) {
+    throw new Error('Invalid GPS coordinates.');
+  }
+
+  const statuses = ['ACTIVE', 'INACTIVE', 'SUSPENDED'];
+
+  if (body.status && !statuses.includes(body.status)) {
+    throw new Error('Invalid vehicle status.');
+  }
+
+  return {
+    driverFullName: String(body.driverFullName).trim(),
+    nationalIdNumber: encryptNationalId(String(body.nationalIdNumber).trim()),
+    plateNumber: String(body.plateNumber).trim().toUpperCase(),
+    phoneNumber: String(body.phoneNumber).trim(),
+    ownerName: String(body.ownerName).trim(),
+
+    homeQabale: body.homeQabale
+      ? String(body.homeQabale).trim()
+      : null,
+
+    houseOwnership: ownership,
+
+    type: body.type,
+    vehiclePhotoUrl: body.vehiclePhotoUrl || null,
+    driverPhotoUrl: body.driverPhotoUrl || null,
+    gpsLatitude: lat,
+    gpsLongitude: lng,
+    gpsLabel: body.gpsLabel
+      ? String(body.gpsLabel).trim()
+      : null,
+
+    ...(body.status ? { status: body.status } : {}),
+    ...(body.registeredAt
+      ? { registeredAt: new Date(body.registeredAt) }
+      : {})
+  };
 }
 async function uploadImage(value) {
   if (!value) return null;

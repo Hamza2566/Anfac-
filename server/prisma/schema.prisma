@@ -11,6 +11,7 @@ enum Role {
   ADMIN
   STAFF
 }
+
 enum VehicleType {
   BAJAJ
   MOTORCYCLE
@@ -20,10 +21,16 @@ enum VehicleType {
   TRUCK
   OTHER
 }
+
 enum VehicleStatus {
   ACTIVE
   INACTIVE
   SUSPENDED
+}
+
+enum HouseOwnership {
+  OWNED
+  RENTED
 }
 
 model User {
@@ -38,25 +45,27 @@ model User {
 }
 
 model Vehicle {
-  id                 String        @id @default(cuid())
-  trackingCode       String        @unique
-  sequenceNumber     Int           @unique @default(autoincrement())
-  driverFullName     String
-  nationalIdNumber   String
-  plateNumber        String        @unique
-  phoneNumber        String
-  ownerName          String
-  type               VehicleType
-  vehiclePhotoUrl    String?
-  driverPhotoUrl     String?
-  gpsLatitude        Float?
-  gpsLongitude       Float?
-  gpsLabel           String?
-  registeredAt       DateTime      @default(now())
-  status             VehicleStatus @default(ACTIVE)
-  createdAt          DateTime      @default(now())
-  updatedAt          DateTime      @updatedAt
-  createdById        String?
+  id               String          @id @default(cuid())
+  trackingCode     String          @unique
+  sequenceNumber   Int             @unique @default(autoincrement())
+  driverFullName   String
+  nationalIdNumber String
+  plateNumber      String          @unique
+  phoneNumber      String
+  ownerName        String
+  homeQabale       String?
+  houseOwnership   HouseOwnership?
+  type             VehicleType
+  vehiclePhotoUrl  String?
+  driverPhotoUrl   String?
+  gpsLatitude      Float?
+  gpsLongitude     Float?
+  gpsLabel         String?
+  registeredAt     DateTime        @default(now())
+  status           VehicleStatus   @default(ACTIVE)
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  createdById      String?
 
   @@index([driverFullName])
   @@index([phoneNumber])

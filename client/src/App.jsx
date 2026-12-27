@@ -313,7 +313,7 @@ function App() {
           ["add", Plus, t.add],
           ["tracking", Search, t.tracking],
           ["vehicles", CarFront, t.vehicles],
-          ["workers", Users, "Workers"],
+          ["workers", Users, "Staff"],
         ]
       : [["add", Plus, t.add]];
   return (
@@ -795,12 +795,14 @@ function Status({ status, t }) {
 }
 function VehicleForm({ api, t, vehicle, onDone, onCancel }) {
   const [form, setForm] = useState({
-    driverFullName: "",
-    nationalIdNumber: "",
-    plateNumber: "",
-    phoneNumber: "",
-    ownerName: "",
-    type: "BAJAJ",
+  driverFullName: "",
+  nationalIdNumber: "",
+  plateNumber: "",
+  phoneNumber: "",
+  ownerName: "",
+  homeQabale: "",
+  houseOwnership: "",
+  type: "BAJAJ",
     vehiclePhotoUrl: "",
     driverPhotoUrl: "",
     gpsLatitude: "",
@@ -917,6 +919,22 @@ function VehicleForm({ api, t, vehicle, onDone, onCancel }) {
               onChange={(v) => update("ownerName", v)}
               required
             />
+            <Field
+  label="Home Qabale"
+  value={form.homeQabale}
+  onChange={(v) => update("homeQabale", v)}
+/>
+<label className="field">
+  <span>House Ownership</span>
+  <select
+    value={form.houseOwnership}
+    onChange={(e) => update("houseOwnership", e.target.value)}
+  >
+    <option value="">Select ownership</option>
+    <option value="OWNED">Owned</option>
+    <option value="RENTED">Rented</option>
+  </select>
+</label>
           </div>
           <div className="privacy-note">
             <ShieldCheck size={16} />
@@ -1702,7 +1720,7 @@ function Workers({ api, notify }) {
       setEmail("");
       setPassword("");
 
-      notify("Worker account created successfully.");
+      notify("Staff account created successfully.");
       await loadWorkers();
     } catch (err) {
       setError(err.message);
@@ -1722,8 +1740,8 @@ function Workers({ api, notify }) {
 
       notify(
         worker.active
-          ? "Worker account deactivated."
-          : "Worker account activated."
+          ? "Staff account deactivated."
+          : "Staff account activated."
       );
 
       await loadWorkers();
@@ -1736,7 +1754,7 @@ function Workers({ api, notify }) {
       <div className="page-heading">
         <div>
           <div className="eyebrow">ANFAC MANAGEMENT</div>
-          <h1>Worker Accounts</h1>
+          <h1>Staff Accounts</h1>
           <p>Create and manage staff accounts.</p>
         </div>
       </div>
@@ -1746,7 +1764,7 @@ function Workers({ api, notify }) {
       <div className="form-panel" style={{ marginBottom: 20 }}>
         <div className="panel-head">
           <div>
-            <h2>Create Worker</h2>
+            <h2>Create Staff</h2>
             <p>Add a new staff member to ANFAC.</p>
           </div>
         </div>
@@ -1758,7 +1776,7 @@ function Workers({ api, notify }) {
               <input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Worker full name"
+                placeholder="Staff full name"
                 required
               />
             </label>
@@ -1769,7 +1787,7 @@ function Workers({ api, notify }) {
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="worker@example.com"
+                placeholder="staff@example.com"
                 required
               />
             </label>
@@ -1789,7 +1807,7 @@ function Workers({ api, notify }) {
 
           <div className="form-footer" style={{ marginTop: 20 }}>
             <button className="primary" disabled={saving}>
-              {saving ? "Creating..." : "Create Worker"}
+              {saving ? "Creating..." : "Create Staff"}
             </button>
           </div>
         </form>
@@ -1797,7 +1815,7 @@ function Workers({ api, notify }) {
       <div className="panel">
         <div className="panel-head">
           <div>
-            <h2>Registered Workers</h2>
+            <h2>Registered Staff</h2>
             <p>Manage existing staff accounts.</p>
           </div>
 
@@ -1807,9 +1825,9 @@ function Workers({ api, notify }) {
         </div>
 
         {loading ? (
-          <div className="empty">Loading workers...</div>
+          <div className="empty">Loading staff...</div>
         ) : workers.length === 0 ? (
-          <div className="empty">No worker accounts found.</div>
+          <div className="empty">No staff accounts found.</div>
         ) : (
           <div className="table-wrap">
             <table>
